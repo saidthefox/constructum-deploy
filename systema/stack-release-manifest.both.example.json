@@ -1,0 +1,173 @@
+{
+  "schema": "systema.stack-release.v2",
+  "scope": "both",
+  "components": {
+    "constructum": {
+      "gitCommit": "0000000000000000000000000000000000000000",
+      "release": {
+        "releaseId": "0000000000000000000000000000000000000000000000000000000000000000",
+        "imageSourceManifestSha256": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "images": {
+        "production": {
+          "repository": "registry.example.invalid/systema/constructum",
+          "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        },
+        "staging": {
+          "repository": "registry.example.invalid/systema/constructum",
+          "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      }
+    },
+    "postgres": {
+      "gitCommit": "0000000000000000000000000000000000000000",
+      "images": {
+        "production": {
+          "repository": "registry.example.invalid/systema/postgres",
+          "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        },
+        "staging": {
+          "repository": "registry.example.invalid/systema/postgres",
+          "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      }
+    },
+    "window": {
+      "gitCommit": "0000000000000000000000000000000000000000",
+      "images": {
+        "production": {
+          "repository": "registry.example.invalid/systema/window",
+          "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        },
+        "staging": {
+          "repository": "registry.example.invalid/systema/window",
+          "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      }
+    },
+    "mcp": {
+      "gitCommit": "0000000000000000000000000000000000000000",
+      "images": {
+        "production": {
+          "repository": "registry.example.invalid/systema/mcp",
+          "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        },
+        "staging": {
+          "repository": "registry.example.invalid/systema/mcp",
+          "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      }
+    },
+    "chain": {
+      "gitCommit": "0000000000000000000000000000000000000000",
+      "images": {
+        "production": {
+          "repository": "registry.example.invalid/systema/chain",
+          "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        },
+        "staging": {
+          "repository": "registry.example.invalid/systema/chain",
+          "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      }
+    }
+  },
+  "verifier": {
+    "distributionManifestSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "installPath": "/opt/systema/verifiers/0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "lawbook": {
+    "filesManifestSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "installPath": "/opt/systema/lawbooks/0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "rulesets": {
+    "packagedCandidateSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "requiredRetainedSha256": [
+      "0000000000000000000000000000000000000000000000000000000000000000"
+    ]
+  },
+  "ops": {
+    "gitCommit": "0000000000000000000000000000000000000000",
+    "topology": {
+      "contract": "systema.host-paths.v2",
+      "releaseRoot": "/opt/systema/releases",
+      "lawbookRoot": "/opt/systema/lawbooks",
+      "verifierRoot": "/opt/systema/verifiers",
+      "stateRoot": "/var/lib/systema",
+      "recoveryRoot": "/var/backups/systema/recovery",
+      "configurationRoot": "/etc/systema"
+    },
+    "fileHashes": {
+      "productionComposeSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "productionEnvironmentTemplateSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "productionComposeRunnerSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "composeSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "environmentTemplateSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "standaloneValidatorSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "manifestSchemaSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "manifestValidatorSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "manifestGeneratorSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "hostPathMigrationSha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  },
+  "tiers": {
+    "production": {
+      "environment": "production",
+      "profile": "production",
+      "issuer": "systema",
+      "publicOrigin": "https://systema.example.invalid",
+      "recordRoot": "/var/lib/systema/records/prod",
+      "publicSelector": "/var/lib/systema/public/prod",
+      "witnessSelector": "/var/lib/systema/witness/prod",
+      "rulesetAuthorization": {
+        "evidenceSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "recordCut": {
+          "genesisHash": "0000000000000000000000000000000000000000000000000000000000000000",
+          "head": {
+            "seq": 0,
+            "hash": "0000000000000000000000000000000000000000000000000000000000000000"
+          },
+          "stateHashV": 2,
+          "stateHash": "0000000000000000000000000000000000000000000000000000000000000000"
+        },
+        "profile": "systema.protocol-v2-ruleset-authorization.v1",
+        "legacyFallbackSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "legacyUnboundDecisions": 0,
+        "firstPolicySeq": null,
+        "nextCommand": {
+          "rulesetSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "source": "legacy-fallback"
+        }
+      }
+    },
+    "staging": {
+      "environment": "staging",
+      "profile": "staging",
+      "issuer": "systema-test",
+      "publicOrigin": "https://staging.systema.example.invalid",
+      "recordRoot": "/var/lib/systema/records/staging",
+      "publicSelector": "/var/lib/systema/public/staging",
+      "witnessSelector": "/var/lib/systema/witness/staging",
+      "rulesetAuthorization": {
+        "evidenceSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "recordCut": {
+          "genesisHash": "0000000000000000000000000000000000000000000000000000000000000000",
+          "head": {
+            "seq": 0,
+            "hash": "0000000000000000000000000000000000000000000000000000000000000000"
+          },
+          "stateHashV": 2,
+          "stateHash": "0000000000000000000000000000000000000000000000000000000000000000"
+        },
+        "profile": "systema.protocol-v2-ruleset-authorization.v1",
+        "legacyFallbackSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "legacyUnboundDecisions": 0,
+        "firstPolicySeq": null,
+        "nextCommand": {
+          "rulesetSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "source": "legacy-fallback"
+        }
+      }
+    }
+  }
+}

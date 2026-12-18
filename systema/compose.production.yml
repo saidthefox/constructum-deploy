@@ -1,0 +1,331 @@
+name: systema-constructum
+
+x-default-logging: &default-logging
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-node-runtime: &node-runtime
+  user: "1000:1000"
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  stop_grace_period: 30s
+
+# This is the closed production projection of compose.yml. Keep its production
+# services byte-for-byte equivalent; test-stack-release-manifest.sh compares the
+# fully rendered models. It contains no staging interpolation or service.
+x-postgres-runtime: &postgres-runtime
+  user: "70:70"
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  stop_grace_period: 60s
+  entrypoint:
+    - /bin/sh
+    - -ec
+    - test -r /docker-entrypoint-initdb.d/10-runtime-role.sh; exec /usr/local/bin/docker-entrypoint.sh postgres
+
+x-app-environment: &app-environment
+  NODE_ENV: production
+  HOME: /tmp
+  NEXT_TELEMETRY_DISABLED: "1"
+  FLIP_WRITES: "1"
+  CHAIN_WRITES: "0"
+  CHAINKEY_ALLOW_PLAINTEXT: "0"
+  WALLET_AUTH_ANY: "0"
+  CONTRIBUTION_THRESHOLD: "5"
+  AMENDMENT_5_HEIGHT: "516"
+  AMENDMENT_7_ACTIVE: "1"
+  CONTEST_AGENTS_OPEN: "1"
+  FORGE_OPEN: "1"
+  MINT_AGENTS_OPEN: "1"
+  HUMAN_VOICE_OPEN: "1"
+  HOUSE_HUMAN_SLOTS: "1"
+  HOUSE_FOUND_REQUIRES_UNIQUENESS: "1"
+  HOUSE_AGENT_SLOTS: "1"
+  TEST_HUMAN_MODE: "0"
+  API_CORS_OPEN: "0"
+  SHADOW_LOG_DIR: /shadow
+  SHADOW_LOG: "1"
+
+x-app-tmpfs: &app-tmpfs
+  - /tmp:rw,nosuid,nodev,noexec,size=64m,uid=1000,gid=1000,mode=1777
+  - /app/.next/cache:rw,nosuid,nodev,noexec,size=128m,uid=1000,gid=1000,mode=0750
+
+x-small-tmpfs: &small-tmpfs
+  - /tmp:rw,nosuid,nodev,noexec,size=32m,uid=1000,gid=1000,mode=1777
+
+services:
+  systema-postgres:
+    <<: *postgres-runtime
+    profiles: [production]
+    image: "${SYSTEMA_PROD_POSTGRES_IMAGE:?SYSTEMA_PROD_POSTGRES_IMAGE must name the packaged init image by digest}"
+    restart: unless-stopped
+    logging: *default-logging
+    mem_limit: 1g
+    cpus: "1.50"
+    pids_limit: 256
+    shm_size: 256m
+    ports:
+      - "127.0.0.1:${SYSTEMA_PROD_POSTGRES_HOST_PORT:?SYSTEMA_PROD_POSTGRES_HOST_PORT is required}:5432"
+    environment:
+      SYSTEMA_ENVIRONMENT: production
+      POSTGRES_USER: systema_admin
+      POSTGRES_PASSWORD: "${SYSTEMA_PROD_DB_ADMIN_PASSWORD:?SYSTEMA_PROD_DB_ADMIN_PASSWORD is required}"
+      POSTGRES_DB: systema
+      SYSTEMA_DB_MIGRATOR_PASSWORD: "${SYSTEMA_PROD_DB_MIGRATOR_PASSWORD:?SYSTEMA_PROD_DB_MIGRATOR_PASSWORD is required}"
+      SYSTEMA_DB_RUNTIME_PASSWORD: "${SYSTEMA_PROD_DB_RUNTIME_PASSWORD:?SYSTEMA_PROD_DB_RUNTIME_PASSWORD is required}"
+      SYSTEMA_DB_BACKUP_PASSWORD: "${SYSTEMA_PROD_DB_BACKUP_PASSWORD:?SYSTEMA_PROD_DB_BACKUP_PASSWORD is required}"
+      SYSTEMA_DB_DIAGNOSTICS_PASSWORD: "${SYSTEMA_PROD_DB_DIAGNOSTICS_PASSWORD:?SYSTEMA_PROD_DB_DIAGNOSTICS_PASSWORD is required}"
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=64m,uid=70,gid=70,mode=1777
+      - /var/run/postgresql:rw,nosuid,nodev,noexec,size=16m,uid=70,gid=70,mode=0775
+    volumes:
+      - "${SYSTEMA_STATE_ROOT:?SYSTEMA_STATE_ROOT is required}/data/production/postgres:/var/lib/postgresql/data"
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    networks: [systema-prod-data]
+
+  systema-migrate:
+    <<: *node-runtime
+    profiles: [production]
+    image: "${SYSTEMA_PROD_APP_IMAGE:?SYSTEMA_PROD_APP_IMAGE must be digest-qualified}"
+    restart: "no"
+    logging: *default-logging
+    command: [node_modules/.bin/prisma, migrate, deploy]
+    mem_limit: 1g
+    cpus: "1.00"
+    pids_limit: 192
+    environment:
+      SYSTEMA_ENVIRONMENT: production
+      NODE_ENV: production
+      HOME: /tmp
+      DATABASE_URL: "${SYSTEMA_PROD_MIGRATOR_DATABASE_URL:?SYSTEMA_PROD_MIGRATOR_DATABASE_URL is required}"
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=64m,uid=1000,gid=1000,mode=1777
+    depends_on:
+      systema-postgres:
+        condition: service_healthy
+    networks: [systema-prod-data]
+
+  systema-chain:
+    <<: *node-runtime
+    profiles: [production]
+    image: "${SYSTEMA_PROD_CHAIN_IMAGE:?SYSTEMA_PROD_CHAIN_IMAGE must be digest-qualified}"
+    restart: unless-stopped
+    logging: *default-logging
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        test "$${SYSTEMA_ENVIRONMENT}" = production
+        test "$${CHAIN_MODE}" = archive
+        test -r /archive/chain.db
+        cp /archive/chain.db /data/chain.db
+        if [ -r /archive/chain.db-wal ]; then cp /archive/chain.db-wal /data/chain.db-wal; fi
+        exec node server.js
+    mem_limit: 768m
+    cpus: "1.00"
+    pids_limit: 192
+    environment:
+      SYSTEMA_ENVIRONMENT: production
+      HOME: /tmp
+      CHAIN_MODE: archive
+      CHAIN_SEALED: "1"
+      DB_PATH: /data/chain.db
+      AMENDMENT_5_HEIGHT: "516"
+      AMENDMENT_2_HEIGHT: "9397"
+      APP_PUBLIC_URL: "${SYSTEMA_PROD_PUBLIC_ORIGIN:?SYSTEMA_PROD_PUBLIC_ORIGIN is required}"
+      LOTS_LENS: "1"
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=32m,uid=1000,gid=1000,mode=1777
+      - /data:rw,nosuid,nodev,noexec,size=128m,uid=1000,gid=1000,mode=0700
+    volumes:
+      - "${SYSTEMA_PROD_CHAIN_ARCHIVE_DIR:?SYSTEMA_PROD_CHAIN_ARCHIVE_DIR is required}:/archive:ro"
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:4000/verify',{signal:AbortSignal.timeout(15000)}).then(async r=>{const j=await r.json();process.exit(r.ok&&j.valid===true?0:1)}).catch(()=>process.exit(1))"]
+      interval: 5m
+      timeout: 20s
+      retries: 4
+      start_period: 45s
+    networks: [systema-prod-backend]
+
+  systema-app:
+    <<: *node-runtime
+    profiles: [production]
+    image: "${SYSTEMA_PROD_APP_IMAGE:?SYSTEMA_PROD_APP_IMAGE must be digest-qualified}"
+    restart: unless-stopped
+    logging: *default-logging
+    command:
+      - /bin/sh
+      - -ceu
+      - |
+        node_modules/.bin/tsx --eval '
+        import { createHash } from "node:crypto";
+        import { readFileSync } from "node:fs";
+        import { configuredVoteRevisionEvidence } from "./src/lib/judgmentEvidence.ts";
+        const path = process.env.SYSTEMA_VOTE_REVISION_EVIDENCE_FILE;
+        const expected = process.env.SYSTEMA_VOTE_REVISION_EVIDENCE_FILE_SHA256;
+        if (!path || !expected || createHash("sha256").update(readFileSync(path)).digest("hex") !== expected) {
+          throw new Error("judgment evidence file bytes do not match the release configuration");
+        }
+        if (configuredVoteRevisionEvidence() === null) {
+          throw new Error("judgment evidence is required by this release");
+        }'
+        exec node node_modules/next/dist/bin/next start
+    mem_limit: 2g
+    cpus: "2.00"
+    pids_limit: 384
+    environment:
+      <<: *app-environment
+      SYSTEMA_ENVIRONMENT: production
+      SYSTEMA_ISS: systema
+      LINEAGES_DOOR: "1"
+      DATABASE_URL: "${SYSTEMA_PROD_DATABASE_URL:?SYSTEMA_PROD_DATABASE_URL is required}"
+      JWT_SECRET: "${SYSTEMA_PROD_JWT_SECRET:?SYSTEMA_PROD_JWT_SECRET is required}"
+      SYSTEMA_COOKIE_NAME: systema_token_prod
+      CHAIN_URL: http://systema-chain:4000
+      FORGE_RPC_URL: "${SYSTEMA_PROD_FORGE_RPC_URL:?SYSTEMA_PROD_FORGE_RPC_URL is required}"
+      # Law 35 receipts are admitted only when a second, independent provider agrees.
+      FORGE_RECEIPT_CROSSCHECK_RPC_URL: "${SYSTEMA_PROD_FORGE_CROSSCHECK_RPC_URL:?SYSTEMA_PROD_FORGE_CROSSCHECK_RPC_URL is required}"
+      FORGE_LIFECYCLE_ENVIRONMENT: prod
+      FORGE_LIFECYCLE_TOKEN_FILE: /run/secrets/systema-forge-lifecycle/token
+      SYSTEMA_VOTE_REVISION_EVIDENCE_FILE: /run/secrets/systema-vote-revision-evidence.json
+      SYSTEMA_VOTE_REVISION_EVIDENCE_DIGEST: "${SYSTEMA_PROD_VOTE_REVISION_EVIDENCE_DIGEST:?SYSTEMA_PROD_VOTE_REVISION_EVIDENCE_DIGEST is required}"
+      SYSTEMA_VOTE_REVISION_EVIDENCE_FILE_SHA256: "${SYSTEMA_PROD_VOTE_REVISION_EVIDENCE_FILE_SHA256:?SYSTEMA_PROD_VOTE_REVISION_EVIDENCE_FILE_SHA256 is required}"
+      BEDROCK_MANIFEST_PATH: records/systema-bedrock-provenance-v1.json
+      LAWS_PATH: /laws/LAWS.md
+      STANCE_PATH: /laws/SYSTEMA-CONSTRUCTUM-ORIENTATION.md
+      NUDGE_KEY: "${SYSTEMA_PROD_NUDGE_KEY:?SYSTEMA_PROD_NUDGE_KEY is required}"
+      GALLERY_KEY: "${SYSTEMA_PROD_GALLERY_KEY:?SYSTEMA_PROD_GALLERY_KEY is required}"
+      HOUSE_LINK_OVERRIDE_KEY: "${SYSTEMA_PROD_HOUSE_LINK_OVERRIDE_KEY:?SYSTEMA_PROD_HOUSE_LINK_OVERRIDE_KEY is required}"
+      CHAINKEY_MASTER_KEY: "${SYSTEMA_PROD_CHAINKEY_MASTER_KEY:?SYSTEMA_PROD_CHAINKEY_MASTER_KEY is required}"
+      WORLD_APP_ID: "${SYSTEMA_PROD_WORLD_APP_ID:?SYSTEMA_PROD_WORLD_APP_ID is required}"
+      WORLD_RP_ID: "${SYSTEMA_PROD_WORLD_RP_ID:?SYSTEMA_PROD_WORLD_RP_ID is required}"
+      WORLD_RP_SIGNING_KEY: "${SYSTEMA_PROD_WORLD_RP_SIGNING_KEY:?SYSTEMA_PROD_WORLD_RP_SIGNING_KEY is required}"
+      WORLD_SESSION_SECRET: "${SYSTEMA_PROD_WORLD_SESSION_SECRET:?SYSTEMA_PROD_WORLD_SESSION_SECRET is required}"
+      WORLD_SESSION_ISS: systema
+      WORLD_WALLET_AUTH_ORIGIN: "${SYSTEMA_PROD_PUBLIC_ORIGIN:?SYSTEMA_PROD_PUBLIC_ORIGIN is required}"
+      PROVIDER_TURN_MCP_URL: "${SYSTEMA_PROD_PUBLIC_ORIGIN:?SYSTEMA_PROD_PUBLIC_ORIGIN is required}/mcp"
+      EVE_AUTH_SHARED_SECRET: "${SYSTEMA_PROD_EVE_AUTH_SHARED_SECRET:-}"
+      EVE_ALLOWED_CHARACTER_IDS: "${SYSTEMA_PROD_EVE_ALLOWED_CHARACTER_IDS:-}"
+    tmpfs: *app-tmpfs
+    volumes:
+      - "${SYSTEMA_LAWBOOK_DIR:?SYSTEMA_LAWBOOK_DIR is required}:/laws:ro"
+      - "${SYSTEMA_PROD_RECORD_ROOT:?SYSTEMA_PROD_RECORD_ROOT is required}:/shadow"
+      - "${SYSTEMA_PROD_LIFECYCLE_DIR:?SYSTEMA_PROD_LIFECYCLE_DIR is required}:/run/secrets/systema-forge-lifecycle:ro"
+      - type: bind
+        source: "/etc/systema/evidence/production/${SYSTEMA_PROD_VOTE_REVISION_EVIDENCE_FILE_SHA256:?SYSTEMA_PROD_VOTE_REVISION_EVIDENCE_FILE_SHA256 is required}/vote-revision-repair.json"
+        target: /run/secrets/systema-vote-revision-evidence.json
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/api/health',{signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 2m
+    depends_on:
+      systema-migrate:
+        condition: service_completed_successfully
+      systema-chain:
+        condition: service_healthy
+    networks:
+      systema-prod-data: {}
+      systema-prod-backend: {}
+      systema-prod-edge:
+        gw_priority: 1
+
+  systema-mcp:
+    <<: *node-runtime
+    profiles: [production]
+    image: "${SYSTEMA_PROD_MCP_IMAGE:?SYSTEMA_PROD_MCP_IMAGE must be digest-qualified}"
+    restart: unless-stopped
+    logging: *default-logging
+    mem_limit: 384m
+    cpus: "0.75"
+    pids_limit: 160
+    environment:
+      SYSTEMA_ENVIRONMENT: production
+      HOME: /tmp
+      SYSTEMA_APP: http://systema-app:3000
+      MCP_ALLOWED_ORIGINS: "${SYSTEMA_PROD_PUBLIC_ORIGIN:?SYSTEMA_PROD_PUBLIC_ORIGIN is required}"
+      MCP_RATE_PER_MINUTE: "240"
+      MCP_NETWORK_RATE_PER_MINUTE: "2400"
+    tmpfs: *small-tmpfs
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3021/',{signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.status===405?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 4
+      start_period: 20s
+    depends_on:
+      systema-app:
+        condition: service_healthy
+    networks: [systema-prod-backend]
+
+  systema-window:
+    <<: *node-runtime
+    profiles: [production]
+    image: "${SYSTEMA_PROD_WINDOW_IMAGE:?SYSTEMA_PROD_WINDOW_IMAGE must be digest-qualified}"
+    restart: unless-stopped
+    logging: *default-logging
+    mem_limit: 384m
+    cpus: "0.75"
+    pids_limit: 160
+    ports:
+      - "${SYSTEMA_PROD_WINDOW_BIND:?SYSTEMA_PROD_WINDOW_BIND is required}:3011"
+    environment:
+      SYSTEMA_ENVIRONMENT: production
+      HOME: /tmp
+      PUBLIC_ORIGIN: "${SYSTEMA_PROD_PUBLIC_ORIGIN:?SYSTEMA_PROD_PUBLIC_ORIGIN is required}"
+      PUBLIC_INDEXABLE: "0"
+      FORGE_DOOR: "1"
+      HUMAN_SEAL_DOOR: "1"
+      LOG_PUBLIC_DIR: /log-public/prod
+      WITNESS_PUBLIC_DIR: /witness-public/prod
+      WITNESS_HOST: "${SYSTEMA_WITNESS_HOST:?SYSTEMA_WITNESS_HOST is required}"
+      SYSTEMA_APP: http://systema-app:3000
+      SYSTEMA_CHAIN: http://systema-chain:4000
+      MCP_UPSTREAM: http://systema-mcp:3021
+    tmpfs: *small-tmpfs
+    volumes:
+      - "${SYSTEMA_PUBLIC_ROOT:?SYSTEMA_PUBLIC_ROOT is required}:/log-public:ro"
+      - "${SYSTEMA_WITNESS_ROOT:?SYSTEMA_WITNESS_ROOT is required}:/witness-public:ro"
+      - "${SYSTEMA_STATE_ROOT:?SYSTEMA_STATE_ROOT is required}/data/production/messages:/messages"
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3011/api/window-status',{signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 4
+      start_period: 2m
+    depends_on:
+      systema-app:
+        condition: service_healthy
+      systema-chain:
+        condition: service_healthy
+      systema-mcp:
+        condition: service_healthy
+    networks:
+      systema-prod-backend: {}
+      systema-prod-edge:
+        gw_priority: 1
+
+networks:
+  systema-prod-data:
+    name: "${SYSTEMA_NETWORK_PREFIX:?SYSTEMA_NETWORK_PREFIX is required}-prod-data"
+    internal: true
+  systema-prod-backend:
+    name: "${SYSTEMA_NETWORK_PREFIX:?SYSTEMA_NETWORK_PREFIX is required}-prod-backend"
+    internal: true
+  systema-prod-edge:
+    name: "${SYSTEMA_NETWORK_PREFIX:?SYSTEMA_NETWORK_PREFIX is required}-prod-edge"

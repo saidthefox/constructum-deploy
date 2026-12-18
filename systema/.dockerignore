@@ -1,0 +1,6 @@
+**
+!postgres-image/
+!postgres-image/Dockerfile
+!postgres-init/
+!postgres-init/10-runtime-role.sh
+!LICENSE

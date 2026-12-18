@@ -1,0 +1,32 @@
+# Release configuration contains credentials and must live outside the checkout.
+.env
+.env.*
+!.env.example
+!.env.production.example
+*.pem
+*.key
+*.p12
+*.pfx
+keys/
+secrets/
+
+# Runtime, recovery, and database material are never source inputs.
+node_modules/
+coverage/
+backups/
+*.log
+*.bak
+*.backup
+*.dump
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.wal
+*.shm
+**/__pycache__/
+*.py[cod]
+._*
+.DS_Store
+*.before-*
+*.pre-*

@@ -1,0 +1,456 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://systema.invalid/schemas/stack-release-manifest-v2.json",
+  "title": "Systema Constructum stack release manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "scope",
+    "components",
+    "verifier",
+    "lawbook",
+    "rulesets",
+    "ops",
+    "tiers"
+  ],
+  "properties": {
+    "schema": {
+      "const": "systema.stack-release.v2"
+    },
+    "scope": {
+      "enum": ["production", "both"]
+    },
+    "components": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["constructum", "postgres", "window", "mcp", "chain"],
+      "properties": {
+        "constructum": { "$ref": "#/$defs/constructumComponent" },
+        "postgres": { "$ref": "#/$defs/component" },
+        "window": { "$ref": "#/$defs/component" },
+        "mcp": { "$ref": "#/$defs/component" },
+        "chain": { "$ref": "#/$defs/component" }
+      }
+    },
+    "verifier": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["distributionManifestSha256", "installPath"],
+      "properties": {
+        "distributionManifestSha256": { "$ref": "#/$defs/sha256" },
+        "installPath": {
+          "type": "string",
+          "pattern": "^/opt/systema/verifiers/[0-9a-f]{64}$"
+        }
+      }
+    },
+    "lawbook": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["filesManifestSha256", "installPath"],
+      "properties": {
+        "filesManifestSha256": { "$ref": "#/$defs/sha256" },
+        "installPath": {
+          "type": "string",
+          "pattern": "^/opt/systema/lawbooks/[0-9a-f]{64}$"
+        }
+      }
+    },
+    "rulesets": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["packagedCandidateSha256", "requiredRetainedSha256"],
+      "properties": {
+        "packagedCandidateSha256": { "$ref": "#/$defs/sha256" },
+        "requiredRetainedSha256": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 128,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/sha256" }
+        }
+      }
+    },
+    "ops": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["gitCommit", "topology", "fileHashes"],
+      "properties": {
+        "gitCommit": { "$ref": "#/$defs/gitCommit" },
+        "topology": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "contract",
+            "releaseRoot",
+            "lawbookRoot",
+            "verifierRoot",
+            "stateRoot",
+            "recoveryRoot",
+            "configurationRoot"
+          ],
+          "properties": {
+            "contract": { "const": "systema.host-paths.v2" },
+            "releaseRoot": { "const": "/opt/systema/releases" },
+            "lawbookRoot": { "const": "/opt/systema/lawbooks" },
+            "verifierRoot": { "const": "/opt/systema/verifiers" },
+            "stateRoot": { "const": "/var/lib/systema" },
+            "recoveryRoot": { "const": "/var/backups/systema/recovery" },
+            "configurationRoot": { "const": "/etc/systema" }
+          }
+        },
+        "fileHashes": { "$ref": "#/$defs/fileHashes" }
+      }
+    },
+    "tiers": {
+      "$ref": "#/$defs/tierEnvelope"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "scope": { "const": "production" } },
+        "required": ["scope"]
+      },
+      "then": {
+        "properties": {
+          "components": {
+            "properties": {
+              "constructum": { "properties": { "images": { "$ref": "#/$defs/productionImages" } } },
+              "postgres": { "properties": { "images": { "$ref": "#/$defs/productionImages" } } },
+              "window": { "properties": { "images": { "$ref": "#/$defs/productionImages" } } },
+              "mcp": { "properties": { "images": { "$ref": "#/$defs/productionImages" } } },
+              "chain": { "properties": { "images": { "$ref": "#/$defs/productionImages" } } }
+            }
+          },
+          "tiers": { "$ref": "#/$defs/productionTiers" },
+          "ops": {
+            "properties": {
+              "fileHashes": { "$ref": "#/$defs/productionFileHashes" }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "scope": { "const": "both" } },
+        "required": ["scope"]
+      },
+      "then": {
+        "properties": {
+          "components": {
+            "properties": {
+              "constructum": { "properties": { "images": { "$ref": "#/$defs/bothImages" } } },
+              "postgres": { "properties": { "images": { "$ref": "#/$defs/bothImages" } } },
+              "window": { "properties": { "images": { "$ref": "#/$defs/bothImages" } } },
+              "mcp": { "properties": { "images": { "$ref": "#/$defs/bothImages" } } },
+              "chain": { "properties": { "images": { "$ref": "#/$defs/bothImages" } } }
+            }
+          },
+          "tiers": { "$ref": "#/$defs/bothTiers" },
+          "ops": {
+            "properties": {
+              "fileHashes": { "$ref": "#/$defs/bothFileHashes" }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "gitCommit": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "productionFileHashes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "productionComposeSha256",
+        "productionEnvironmentTemplateSha256",
+        "productionComposeRunnerSha256",
+        "manifestSchemaSha256",
+        "manifestValidatorSha256",
+        "manifestGeneratorSha256",
+        "hostPathMigrationSha256"
+      ],
+      "properties": {
+        "productionComposeSha256": { "$ref": "#/$defs/sha256" },
+        "productionEnvironmentTemplateSha256": { "$ref": "#/$defs/sha256" },
+        "productionComposeRunnerSha256": { "$ref": "#/$defs/sha256" },
+        "manifestSchemaSha256": { "$ref": "#/$defs/sha256" },
+        "manifestValidatorSha256": { "$ref": "#/$defs/sha256" },
+        "manifestGeneratorSha256": { "$ref": "#/$defs/sha256" },
+        "hostPathMigrationSha256": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "bothFileHashes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "productionComposeSha256",
+        "productionEnvironmentTemplateSha256",
+        "productionComposeRunnerSha256",
+        "composeSha256",
+        "environmentTemplateSha256",
+        "standaloneValidatorSha256",
+        "manifestSchemaSha256",
+        "manifestValidatorSha256",
+        "manifestGeneratorSha256",
+        "hostPathMigrationSha256"
+      ],
+      "properties": {
+        "productionComposeSha256": { "$ref": "#/$defs/sha256" },
+        "productionEnvironmentTemplateSha256": { "$ref": "#/$defs/sha256" },
+        "productionComposeRunnerSha256": { "$ref": "#/$defs/sha256" },
+        "composeSha256": { "$ref": "#/$defs/sha256" },
+        "environmentTemplateSha256": { "$ref": "#/$defs/sha256" },
+        "standaloneValidatorSha256": { "$ref": "#/$defs/sha256" },
+        "manifestSchemaSha256": { "$ref": "#/$defs/sha256" },
+        "manifestValidatorSha256": { "$ref": "#/$defs/sha256" },
+        "manifestGeneratorSha256": { "$ref": "#/$defs/sha256" },
+        "hostPathMigrationSha256": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "fileHashes": {
+      "oneOf": [
+        { "$ref": "#/$defs/productionFileHashes" },
+        { "$ref": "#/$defs/bothFileHashes" }
+      ]
+    },
+    "safeNonnegativeInteger": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "safePositiveInteger": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository", "digest"],
+      "properties": {
+        "repository": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(?:[._-][a-z0-9]+)*(?::[0-9]{1,5})?(?:/[a-z0-9]+(?:[._-][a-z0-9]+)*)+$"
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        }
+      }
+    },
+    "productionImages": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["production"],
+      "properties": {
+        "production": { "$ref": "#/$defs/image" }
+      }
+    },
+    "bothImages": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["production", "staging"],
+      "properties": {
+        "production": { "$ref": "#/$defs/image" },
+        "staging": { "$ref": "#/$defs/image" }
+      }
+    },
+    "component": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["gitCommit", "images"],
+      "properties": {
+        "gitCommit": { "$ref": "#/$defs/gitCommit" },
+        "images": {
+          "oneOf": [
+            { "$ref": "#/$defs/productionImages" },
+            { "$ref": "#/$defs/bothImages" }
+          ]
+        }
+      }
+    },
+    "constructumRelease": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["releaseId", "imageSourceManifestSha256"],
+      "properties": {
+        "releaseId": { "$ref": "#/$defs/sha256" },
+        "imageSourceManifestSha256": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "constructumComponent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["gitCommit", "release", "images"],
+      "properties": {
+        "gitCommit": { "$ref": "#/$defs/gitCommit" },
+        "release": { "$ref": "#/$defs/constructumRelease" },
+        "images": {
+          "oneOf": [
+            { "$ref": "#/$defs/productionImages" },
+            { "$ref": "#/$defs/bothImages" }
+          ]
+        }
+      }
+    },
+    "publicOrigin": {
+      "type": "string",
+      "pattern": "^https://[^/@\\s]+$"
+    },
+    "recordCut": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["genesisHash", "head", "stateHashV", "stateHash"],
+      "properties": {
+        "genesisHash": { "$ref": "#/$defs/sha256" },
+        "head": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["seq", "hash"],
+          "properties": {
+            "seq": { "$ref": "#/$defs/safeNonnegativeInteger" },
+            "hash": { "$ref": "#/$defs/sha256" }
+          }
+        },
+        "stateHashV": { "const": 2 },
+        "stateHash": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "nextCommandRuleset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rulesetSha256", "source"],
+      "properties": {
+        "rulesetSha256": { "$ref": "#/$defs/sha256" },
+        "source": { "enum": ["legacy-fallback", "recorded-dial"] }
+      }
+    },
+    "rulesetAuthorization": {
+      "type": "object",
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "firstPolicySeq": { "type": "null" },
+            "nextCommand": {
+              "properties": { "source": { "const": "legacy-fallback" } }
+            }
+          }
+        },
+        {
+          "properties": {
+            "firstPolicySeq": { "$ref": "#/$defs/safePositiveInteger" },
+            "nextCommand": {
+              "properties": { "source": { "const": "recorded-dial" } }
+            }
+          }
+        }
+      ],
+      "required": [
+        "evidenceSha256",
+        "recordCut",
+        "profile",
+        "legacyFallbackSha256",
+        "legacyUnboundDecisions",
+        "firstPolicySeq",
+        "nextCommand"
+      ],
+      "properties": {
+        "evidenceSha256": { "$ref": "#/$defs/sha256" },
+        "recordCut": { "$ref": "#/$defs/recordCut" },
+        "profile": { "const": "systema.protocol-v2-ruleset-authorization.v1" },
+        "legacyFallbackSha256": { "$ref": "#/$defs/sha256" },
+        "legacyUnboundDecisions": { "$ref": "#/$defs/safeNonnegativeInteger" },
+        "firstPolicySeq": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "#/$defs/safePositiveInteger" }
+          ]
+        },
+        "nextCommand": { "$ref": "#/$defs/nextCommandRuleset" }
+      }
+    },
+    "productionTier": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "environment",
+        "profile",
+        "issuer",
+        "publicOrigin",
+        "recordRoot",
+        "publicSelector",
+        "witnessSelector",
+        "rulesetAuthorization"
+      ],
+      "properties": {
+        "environment": { "const": "production" },
+        "profile": { "const": "production" },
+        "issuer": { "const": "systema" },
+        "publicOrigin": { "$ref": "#/$defs/publicOrigin" },
+        "recordRoot": { "const": "/var/lib/systema/records/prod" },
+        "publicSelector": { "const": "/var/lib/systema/public/prod" },
+        "witnessSelector": { "const": "/var/lib/systema/witness/prod" },
+        "rulesetAuthorization": { "$ref": "#/$defs/rulesetAuthorization" }
+      }
+    },
+    "stagingTier": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "environment",
+        "profile",
+        "issuer",
+        "publicOrigin",
+        "recordRoot",
+        "publicSelector",
+        "witnessSelector",
+        "rulesetAuthorization"
+      ],
+      "properties": {
+        "environment": { "const": "staging" },
+        "profile": { "const": "staging" },
+        "issuer": { "const": "systema-test" },
+        "publicOrigin": { "$ref": "#/$defs/publicOrigin" },
+        "recordRoot": { "const": "/var/lib/systema/records/staging" },
+        "publicSelector": { "const": "/var/lib/systema/public/staging" },
+        "witnessSelector": { "const": "/var/lib/systema/witness/staging" },
+        "rulesetAuthorization": { "$ref": "#/$defs/rulesetAuthorization" }
+      }
+    },
+    "productionTiers": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["production"],
+      "properties": {
+        "production": { "$ref": "#/$defs/productionTier" }
+      }
+    },
+    "bothTiers": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["production", "staging"],
+      "properties": {
+        "production": { "$ref": "#/$defs/productionTier" },
+        "staging": { "$ref": "#/$defs/stagingTier" }
+      }
+    },
+    "tierEnvelope": {
+      "oneOf": [
+        { "$ref": "#/$defs/productionTiers" },
+        { "$ref": "#/$defs/bothTiers" }
+      ]
+    }
+  }
+}
